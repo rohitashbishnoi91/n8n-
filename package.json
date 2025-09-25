@@ -1,0 +1,74 @@
+{
+  "name": "n8n-language-tutor-mvp",
+  "version": "1.0.0",
+  "description": "A personalized AI language tutor built with n8n workflows",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Use the test-examples.json file for API testing\"",
+    "deploy": "echo \"Follow deployment-guide.md for setup instructions\"",
+    "validate": "echo \"Validate workflow JSON files\""
+  },
+  "keywords": [
+    "n8n",
+    "ai",
+    "language-learning",
+    "tutor",
+    "workflow",
+    "automation",
+    "openai",
+    "tts",
+    "supabase"
+  ],
+  "author": "n8n Skills Test",
+  "license": "MIT",
+  "dependencies": {
+    "n8n": "^1.0.0"
+  },
+  "devDependencies": {
+    "curl": "^0.1.4"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-username/n8n-language-tutor-mvp"
+  },
+  "bugs": {
+    "url": "https://github.com/your-username/n8n-language-tutor-mvp/issues"
+  },
+  "homepage": "https://github.com/your-username/n8n-language-tutor-mvp#readme",
+  "n8n": {
+    "workflows": [
+      "workflow-1-user-onboarding.json",
+      "workflow-2-conversational-tutor.json"
+    ],
+    "credentials": [
+      "supabase",
+      "openai"
+    ],
+    "nodes": [
+      "n8n-nodes-base.webhook",
+      "n8n-nodes-base.supabase", 
+      "@n8n/n8n-nodes-langchain.openAi",
+      "@n8n/n8n-nodes-langchain.openAiTts",
+      "n8n-nodes-base.code",
+      "n8n-nodes-base.if",
+      "n8n-nodes-base.respondToWebhook"
+    ]
+  },
+  "config": {
+    "database": "supabase",
+    "ai_provider": "openai",
+    "tts_provider": "openai",
+    "supported_moods": [
+      "friendly",
+      "strict", 
+      "funny",
+      "professional",
+      "encouraging",
+      "casual"
+    ]
+  }
+}

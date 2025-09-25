@@ -1,0 +1,225 @@
+{
+  "meta": {
+    "instanceId": "n8n-language-tutor"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "onboard",
+        "options": {
+          "noResponseBody": false
+        }
+      },
+      "id": "webhook-onboard",
+      "name": "Webhook - User Onboarding",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate required fields\nconst requiredFields = ['user_id', 'native_language', 'target_language', 'topic', 'ai_mood'];\nconst body = $input.first().json;\n\n// Check if all required fields are present\nfor (const field of requiredFields) {\n  if (!body[field] || typeof body[field] !== 'string' || body[field].trim() === '') {\n    return {\n      statusCode: 400,\n      error: `Missing required field: ${field}`,\n      success: false\n    };\n  }\n}\n\n// Validate ai_mood values\nconst validMoods = ['friendly', 'strict', 'funny', 'professional', 'encouraging', 'casual'];\nif (!validMoods.includes(body.ai_mood.toLowerCase())) {\n  return {\n    statusCode: 400,\n    error: `Invalid ai_mood. Must be one of: ${validMoods.join(', ')}`,\n    success: false\n  };\n}\n\n// Return validated data\nreturn {\n  user_id: body.user_id.trim(),\n  native_language: body.native_language.trim(),\n  target_language: body.target_language.trim(),\n  topic: body.topic.trim(),\n  ai_mood: body.ai_mood.toLowerCase().trim(),\n  created_at: new Date().toISOString(),\n  success: true\n};"
+      },
+      "id": "validate-input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "validation-check",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "validation-check",
+      "name": "Validation Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "tableId": "users",
+        "columnsUi": {
+          "columnValues": [
+            {
+              "column": "user_id",
+              "value": "={{ $json.user_id }}"
+            },
+            {
+              "column": "native_language",
+              "value": "={{ $json.native_language }}"
+            },
+            {
+              "column": "target_language",
+              "value": "={{ $json.target_language }}"
+            },
+            {
+              "column": "topic",
+              "value": "={{ $json.topic }}"
+            },
+            {
+              "column": "ai_mood",
+              "value": "={{ $json.ai_mood }}"
+            },
+            {
+              "column": "created_at",
+              "value": "={{ $json.created_at }}"
+            }
+          ]
+        },
+        "options": {
+          "upsert": true
+        }
+      },
+      "id": "save-to-database",
+      "name": "Save to Database",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"User preferences saved successfully\",\n  \"user_id\": \"{{ $json.user_id }}\",\n  \"preferences\": {\n    \"native_language\": \"{{ $json.native_language }}\",\n    \"target_language\": \"{{ $json.target_language }}\",\n    \"topic\": \"{{ $json.topic }}\",\n    \"ai_mood\": \"{{ $json.ai_mood }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "success-response",
+      "name": "Success Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 400,
+        "responseBody": "={\n  \"success\": false,\n  \"error\": \"{{ $json.error || 'Invalid input data' }}\",\n  \"message\": \"Please check your request and try again\"\n}",
+        "options": {}
+      },
+      "id": "error-response",
+      "name": "Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log the error for debugging\nconsole.log('Database Error:', $input.first().json);\n\nreturn {\n  success: false,\n  error: 'Failed to save user preferences to database',\n  details: $input.first().json.error || 'Unknown database error'\n};"
+      },
+      "id": "handle-db-error",
+      "name": "Handle DB Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 320]
+    }
+  ],
+  "connections": {
+    "Webhook - User Onboarding": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Validation Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Check": {
+      "main": [
+        [
+          {
+            "node": "Save to Database",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Database": {
+      "main": [
+        [
+          {
+            "node": "Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Handle DB Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle DB Error": {
+      "main": [
+        [
+          {
+            "node": "Error Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "language-tutor",
+      "name": "Language Tutor"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}

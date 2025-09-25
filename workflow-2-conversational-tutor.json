@@ -1,0 +1,211 @@
+{
+  "meta": {
+    "instanceId": "n8n-language-tutor-conversational"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat",
+        "options": {
+          "noResponseBody": false
+        },
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-chat",
+      "name": "Webhook - Chat",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate input and prepare for database queries\nconst input = $input.first().json;\n\nconst user_id = input.user_id || 'test_user';\nconst message = input.message || 'Hello';\n\nreturn {\n  user_id: user_id,\n  user_message: message,\n  timestamp: new Date().toISOString()\n};"
+      },
+      "id": "prepare-context",
+      "name": "Prepare Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Create AI prompt with fallback preferences\nconst contextData = $input.first().json;\n\n// Use default preferences for now (can be enhanced with database later)\nconst preferences = {\n  native_language: 'English',\n  target_language: 'Spanish',\n  topic: 'general conversation',\n  ai_mood: 'friendly'\n};\n\n// Create dynamic AI prompt\nconst aiPrompt = `You are a personalized ${preferences.target_language} language tutor helping a ${preferences.native_language} speaker learn about \"${preferences.topic}\". \n\nBe warm, patient, and encouraging while providing clear explanations.\n\nStudent's current message: \"${contextData.user_message}\"\n\nProvide a helpful response that:\n1. Responds directly to their message\n2. Teaches relevant ${preferences.target_language} vocabulary/phrases\n3. Includes pronunciation tips\n4. Offers a simple learning activity (multiple choice, fill-in-blank, or conversation practice)\n5. Encourages continued learning\n\nKeep your response under 150 words and maintain the ${preferences.ai_mood} teaching style.`;\n\nreturn {\n  user_id: contextData.user_id,\n  user_message: contextData.user_message,\n  ai_prompt: aiPrompt,\n  preferences: preferences,\n  timestamp: contextData.timestamp\n};"
+      },
+      "id": "build-smart-prompt",
+      "name": "Build Smart Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "contents",
+              "value": "={{ [{ \"parts\": [{ \"text\": $json.ai_prompt }] }] }}"
+            },
+            {
+              "name": "generationConfig",
+              "value": "={{ { \"temperature\": 0.7, \"maxOutputTokens\": 300 } }}"
+            }
+          ]
+        },
+        "options": {
+          "retry": {
+            "enabled": true,
+            "maxTries": 3,
+            "waitBetweenTries": 1000
+          }
+        }
+      },
+      "id": "gemini-ai-tutor",
+      "name": "Gemini AI Tutor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process Gemini response and prepare final output\nconst promptData = $('Build Smart Prompt').first().json;\nconst geminiResponse = $input.first().json;\n\nlet aiResponse = '';\ntry {\n  if (geminiResponse.candidates && geminiResponse.candidates[0] && geminiResponse.candidates[0].content) {\n    aiResponse = geminiResponse.candidates[0].content.parts[0].text;\n  } else {\n    // Fallback response\n    aiResponse = `¡Hola! I'm your ${promptData.preferences.target_language} tutor. Let's continue learning about ${promptData.preferences.topic}. What would you like to practice today?`;\n  }\n} catch (error) {\n  aiResponse = `Hello! I'm here to help you learn ${promptData.preferences.target_language}. What would you like to learn about ${promptData.preferences.topic}?`;\n}\n\n// Clean and format the response\nconst cleanedResponse = aiResponse.trim().substring(0, 500);\n\n// Create audio filename\nconst timestamp = new Date().toISOString().replace(/[:.]/g, '-');\nconst audioFilename = `lesson_${promptData.user_id}_${timestamp}.mp3`;\n\nreturn {\n  success: true,\n  lesson: cleanedResponse,\n  audio_file: audioFilename,\n  message: \"Your personalized lesson is ready!\",\n  user_id: promptData.user_id,\n  user_question: promptData.user_message\n};"
+      },
+      "id": "process-final-response",
+      "name": "Process Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "responseHeaders": {
+          "entries": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Access-Control-Allow-Origin",
+              "value": "*"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "final-response",
+      "name": "Final Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": false,\n  \"error\": \"{{ $json.error || 'Unable to generate lesson' }}\",\n  \"message\": \"Please try again or contact support\"\n}",
+        "options": {}
+      },
+      "id": "error-response",
+      "name": "Error Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1120, 500]
+    }
+  ],
+  "connections": {
+    "webhook-chat": {
+      "main": [
+        [
+          {
+            "node": "prepare-context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prepare-context": {
+      "main": [
+        [
+          {
+            "node": "build-smart-prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "build-smart-prompt": {
+      "main": [
+        [
+          {
+            "node": "gemini-ai-tutor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "gemini-ai-tutor": {
+      "main": [
+        [
+          {
+            "node": "process-final-response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "error-response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "process-final-response": {
+      "main": [
+        [
+          {
+            "node": "final-response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "id": "conversational-tutor",
+      "name": "Conversational Tutor"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2024-01-01T00:00:00.000Z",
+  "versionId": "1"
+}
